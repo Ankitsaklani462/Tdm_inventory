@@ -1,0 +1,4 @@
+{ "name": "tdm-inventory", "private": true, "type": "module",
+  "scripts": { "build": "node build.mjs" },
+  "dependencies": { "react": "^19.2.0", "react-dom": "^19.2.0", "jszip": "^3.10.1" },
+  "devDependencies": { "esbuild": "*" } }

@@ -1,0 +1,31 @@
+*{box-sizing:border-box}
+body{margin:0;font:16px system-ui,sans-serif;background:#eef1f5;color:#17202b}
+header{display:flex;gap:12px;align-items:center;background:#0b3d75;color:#fff;padding:12px}
+.logo{background:#fff;color:#0b3d75;border-radius:6px;padding:6px 10px;font-size:20px;min-width:62px;text-align:center}
+.logo img{display:block;max-height:34px;max-width:90px}
+h1{font-size:17px;margin:0}h2{font-size:15px;margin:0 0 8px}
+main{max-width:640px;margin:auto;padding:10px}
+section{background:#fff;border-radius:10px;padding:12px;margin-bottom:10px}
+button,.btn,input{font:inherit;color:inherit}
+button,.btn{border:1px solid #b8c2cf;background:#fff;border-radius:8px;padding:10px;cursor:pointer}
+input{width:100%;border:1px solid #b8c2cf;border-radius:8px;padding:9px;background:#fff}
+.select{width:100%;display:flex;justify-content:space-between;font-weight:600}
+.menu{border:1px solid #b8c2cf;border-radius:8px;margin-top:6px;padding:8px}
+.menu ul{list-style:none;margin:6px 0 0;padding:0;max-height:45vh;overflow:auto}
+.menu li button,.saved{width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;border:0;border-bottom:1px solid #e3e8ee;border-radius:0}
+small{color:#5d6b7c;display:block;text-align:left}
+.info{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:10px 0}
+.info span,.none{color:#5d6b7c}
+.row{border:1px solid #d5dce5;border-radius:8px;padding:8px;margin-bottom:8px}
+.rowhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.rowhead button{border:0;color:#b3261e;padding:4px 10px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+label{font-size:13px;color:#46556a}label input{font-size:16px;color:#17202b}
+.wide{grid-column:1/-1}
+.add{width:100%;border-style:dashed}
+.total{display:flex;justify-content:space-between;align-items:center;background:#0b3d75;color:#fff;border-radius:8px;padding:10px 12px;margin-top:8px}
+.total b{font-size:24px}
+.actions{display:grid;gap:8px;text-align:center}
+.actions .btn{font-size:16px;color:#17202b}
+.primary{background:#17693a;border-color:#17693a;color:#fff;font-weight:600}
+.warn{background:#fde7e5;color:#8c1d16;padding:10px;border-radius:8px}

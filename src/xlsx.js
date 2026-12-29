@@ -1,0 +1,42 @@
+import JSZip from 'jszip';
+const esc = (s) => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const col = (i) => String.fromCharCode(65 + i);
+function sheet(rows, widths) {
+  const xml = rows.map((r, y) => `<row r="${y + 1}">` + r.map((v, x) => {
+    const at = `r="${col(x)}${y + 1}"` + (y === 0 ? ' s="1"' : '');
+    if (v === null || v === '') return '';
+    if (typeof v === 'object') return `<c ${at}><f>${esc(v.f)}</f><v>${v.v}</v></c>`;
+    if (typeof v === 'number') return `<c ${at}><v>${v}</v></c>`;
+    return `<c ${at} t="inlineStr"><is><t xml:space="preserve">${esc(v)}</t></is></c>`;
+  }).join('') + '</row>').join('');
+  return `<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" state="frozen"/></sheetView></sheetViews><cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${xml}</sheetData></worksheet>`;
+}
+export function buildXlsx(parts, rows, type = 'blob') {
+  const n = (v) => Number(v) || 0;
+  const byCode = Object.fromEntries(parts.map((p) => [p.code, p]));
+  const used = rows.filter((r) => n(r.pack) || n(r.trolleys) || r.location || r.trolley || r.desc);
+  const entries = [['Line', 'Item Number', 'Model', 'Packing Qty', 'No. of Trolleys', 'Total Qty', 'Location', 'Trolley', 'Description'],
+    ...used.map((r, i) => [byCode[r.code].line, r.code, byCode[r.code].model, n(r.pack), n(r.trolleys),
+      { f: `D${i + 2}*E${i + 2}`, v: n(r.pack) * n(r.trolleys) }, r.location, r.trolley, r.desc])];
+  const end = Math.max(used.length + 1, 2);
+  const summary = [['Line', 'Item Number', 'Model', 'Total Trolleys', 'Total Qty', 'Plan Opening Stock', 'Plan Day Requirement'],
+    ...parts.map((p, i) => {
+      const mine = used.filter((r) => r.code === p.code);
+      const sum = (c, v) => ({ f: `SUMIF(Entries!$B$2:$B$${end},B${i + 2},Entries!$${c}$2:$${c}$${end})`, v });
+      return [p.line, p.code, p.model, sum('E', mine.reduce((a, r) => a + n(r.trolleys), 0)),
+        sum('F', mine.reduce((a, r) => a + n(r.pack) * n(r.trolleys), 0)), p.open, p.req];
+    })];
+  const z = new JSZip();
+  const x = '<?xml version="1.0" encoding="UTF-8"?>';
+  const rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const ct = 'application/vnd.openxmlformats-officedocument.spreadsheetml';
+  z.file('[Content_Types].xml', `${x}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${ct}.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="${ct}.styles+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="${ct}.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="${ct}.worksheet+xml"/></Types>`);
+  z.file('_rels/.rels', `${x}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${rel}/officeDocument" Target="xl/workbook.xml"/></Relationships>`);
+  z.file('xl/workbook.xml', `${x}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="${rel}"><sheets><sheet name="Entries" sheetId="1" r:id="rId1"/><sheet name="Part Summary" sheetId="2" r:id="rId2"/></sheets><calcPr fullCalcOnLoad="1"/></workbook>`);
+  z.file('xl/_rels/workbook.xml.rels', `${x}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${rel}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${rel}/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="${rel}/styles" Target="styles.xml"/></Relationships>`);
+  z.file('xl/styles.xml', `${x}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf/><xf fontId="1" applyFont="1"/></cellXfs></styleSheet>`);
+  z.file('xl/worksheets/sheet1.xml', sheet(entries, [8, 20, 22, 12, 16, 11, 18, 14, 30]));
+  z.file('xl/worksheets/sheet2.xml', sheet(summary, [8, 20, 22, 15, 11, 19, 21]));
+  return z.generateAsync({ type, mimeType: `${ct}.sheet`, compression: 'DEFLATE' });
+}
