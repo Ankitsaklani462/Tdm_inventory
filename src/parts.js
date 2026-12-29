@@ -46,4 +46,6 @@ const parse = (text, line) => text.split('\n').map((l) => {
   const [code, model, open, req] = l.split('|');
   return { code, model, line, open: open ? Number(open) : null, req: req ? Number(req) : null };
 });
-export const PARTS = [...parse(t630, '630T'), ...parse(t1000, '1000T')];
+// Every part is listed twice: the normal code, then its WIP (work in progress) code.
+export const PARTS = [...parse(t630, '630T'), ...parse(t1000, '1000T')]
+  .flatMap((p) => [p, { ...p, code: `${p.code} WIP`, open: null, req: null }]);
