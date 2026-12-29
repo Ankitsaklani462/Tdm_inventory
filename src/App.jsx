@@ -11,11 +11,15 @@ const newRow = (code) => ({ sr: '', id: Date.now() + '-' + Math.random().toStrin
 const clean = (list) => (Array.isArray(list) ? list : []).filter((r) => r && byCode[r.code])
   .map((r) => ({ ...newRow(r.code), ...r }));
 const nextSr = (rows) => String(rows.reduce((m, r) => Math.max(m, num(r.sr)), 0) + 1);
-// Give a serial number to filled entries that do not have one yet.
-const numbered = (rows) => rows.reduce((out, r, i) => {
-  out[i] = !r.sr && has(r) ? { ...r, sr: nextSr(out) } : r;
+// One serial number per part code, shared by all of its packing entries.
+const numbered = (rows) => {
+  let out = rows;
+  for (const code of new Set(rows.filter(has).map((r) => r.code))) {
+    const sr = out.find((r) => r.code === code && r.sr)?.sr || nextSr(out);
+    out = out.map((r) => r.code === code ? { ...r, sr } : r);
+  }
   return out;
-}, [...rows]);
+};
 const read = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const load = () => { try { return numbered(clean(JSON.parse(read(KEY)))); } catch { return []; } };
 const today = () => new Date().toLocaleDateString('en-CA');
@@ -77,11 +81,9 @@ function App() {
   const part = byCode[code];
   const mine = rows.filter((r) => r.code === code);
   const pick = (c) => { setCode(c); setPicking(false); setRows((all) => all.some((r) => r.code === c) ? all : [...all, newRow(c)]); window.scrollTo({ top: 0 }); };
-  const edit = (id, k, v) => setRows((all) => all.map((r) => {
-    if (r.id !== id) return r;
-    const changed = { ...r, [k]: v };
-    return k !== 'sr' && !changed.sr && has(changed) ? { ...changed, sr: nextSr(all) } : changed;
-  }));
+  const edit = (id, k, v) => setRows((all) => numbered(all.map((r) => r.id === id ? { ...r, [k]: v } : r)));
+  const sr = mine.find((r) => r.sr)?.sr || '';
+  const setSr = (v) => setRows((all) => all.map((r) => r.code === code ? { ...r, sr: v } : r));
   const remove = (id) => {
     if (!confirm('Delete this entry?')) return;
     setRows((all) => all.filter((r) => r.id !== id));
@@ -129,12 +131,12 @@ function App() {
         {part && (
           <section className="card">
             {part.open !== null && <div className="plan"><span>Plan opening stock <b>{fmt(part.open)}</b></span><span>Day requirement <b>{fmt(part.req)}</b></span></div>}
+            <label className="serial">Sr. No.<input inputMode="numeric" value={sr} placeholder="Auto" onChange={(e) => setSr(e.target.value.replace(/\D/g, ''))} />
+              {sr && used.some((o) => o.code !== code && num(o.sr) === num(sr)) && <small className="dup">This serial no. is used by another part</small>}</label>
             {mine.map((r, i) => (
               <div className="row" key={r.id}>
                 <div className="rowhead"><b>Entry {i + 1}</b><span>{fmt(num(r.pack))} × {fmt(num(r.trolleys))} = <strong>{fmt(num(r.pack) * num(r.trolleys))}</strong></span><button className="icon danger" onClick={() => remove(r.id)} aria-label="Delete entry">✕</button></div>
                 <div className="grid">
-                  <label className="wide">Serial no.<input inputMode="numeric" value={r.sr} placeholder="Auto" onChange={(e) => edit(r.id, 'sr', e.target.value.replace(/\D/g, ''))} />
-                    {r.sr && rows.some((o) => o.id !== r.id && has(o) && num(o.sr) === num(r.sr)) && <small className="dup">This serial no. is already used</small>}</label>
                   {number(r, 'pack', 'Packing qty')}
                   {number(r, 'trolleys', 'No. of trolleys')}
                   {text(r, 'location', 'Location', 'e.g. Rack A-1')}
@@ -142,7 +144,7 @@ function App() {
                 </div>
               </div>
             ))}
-            <button className="add" onClick={() => setRows((all) => [...all, newRow(code)])}>+ Add packing quantity</button>
+            <button className="add" onClick={() => setRows((all) => [...all, { ...newRow(code), sr }])}>+ Add packing quantity</button>
             <div className="total"><span>Total for this part<small>{fmt(trolleyCount(mine))} trolleys</small></span><b>{fmt(total(mine))}</b></div>
           </section>
         )}
@@ -152,7 +154,7 @@ function App() {
           {!filled.length && <p className="empty">No entries yet. Select a part code to start.</p>}
           {filled.map((p) => (
             <button className="item" key={p.code} onClick={() => pick(p.code)}>
-              <span><b>{p.code}</b><small>{p.model} · {p.line} · {[...new Set(p.rows.map((r) => r.location).filter(Boolean))].join(', ') || 'No location'}</small></span>
+              <span><b>{p.rows[0].sr ? `${p.rows[0].sr}. ` : ''}{p.code}</b><small>{p.model} · {p.line} · {[...new Set(p.rows.map((r) => r.location).filter(Boolean))].join(', ') || 'No location'}</small></span>
               <em>{fmt(total(p.rows))}</em>
             </button>
           ))}

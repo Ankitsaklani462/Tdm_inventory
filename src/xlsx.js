@@ -2,33 +2,48 @@ import JSZip from 'jszip';
 const esc = (s) => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const col = (i) => String.fromCharCode(65 + i);
-function sheet(rows, widths) {
+function sheet(rows, widths, merges = []) {
   const xml = rows.map((r, y) => `<row r="${y + 1}">` + r.map((v, x) => {
-    const at = `r="${col(x)}${y + 1}"` + (y === 0 ? ' s="1"' : '');
+    const at = `r="${col(x)}${y + 1}"` + ` s="${y === 0 ? 1 : 2}"`;
     if (v === null || v === '') return '';
     if (typeof v === 'object') return `<c ${at}><f>${esc(v.f)}</f><v>${v.v}</v></c>`;
     if (typeof v === 'number') return `<c ${at}><v>${v}</v></c>`;
     return `<c ${at} t="inlineStr"><is><t xml:space="preserve">${esc(v)}</t></is></c>`;
   }).join('') + '</row>').join('');
-  return `<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" state="frozen"/></sheetView></sheetViews><cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${xml}</sheetData></worksheet>`;
+  return `<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" state="frozen"/></sheetView></sheetViews><cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${xml}</sheetData>${merges.length ? `<mergeCells count="${merges.length}">${merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}</worksheet>`;
 }
 export function buildXlsx(parts, rows, type = 'blob') {
   const n = (v) => Number(v) || 0;
   const byCode = Object.fromEntries(parts.map((p) => [p.code, p]));
   const filled = rows.filter((r) => n(r.pack) || n(r.trolleys) || r.location || r.desc);
-  // Rows go in serial number order; any without a number are numbered after the last one.
+  // One block per part code, in serial number order; parts without a number go after the last one.
   let last = filled.reduce((m, r) => Math.max(m, n(r.sr)), 0);
-  const used = filled.map((r) => ({ ...r, sr: n(r.sr) || ++last })).sort((a, b) => a.sr - b.sr);
-  const entries = [['Sr. No.', 'Line', 'Item Number', 'Model', 'Packing Qty', 'No. of Trolleys', 'Total Qty', 'Location', 'Description'],
-    ...used.map((r, i) => [r.sr, byCode[r.code].line, r.code, byCode[r.code].model, n(r.pack), n(r.trolleys),
-      { f: `E${i + 2}*F${i + 2}`, v: n(r.pack) * n(r.trolleys) }, r.location, r.desc])];
-  const end = Math.max(used.length + 1, 2);
+  const groups = [...new Set(filled.map((r) => r.code))].map((code) => {
+    const list = filled.filter((r) => r.code === code);
+    return { code, list, sr: n(list.find((r) => r.sr)?.sr) || ++last };
+  }).sort((a, b) => a.sr - b.sr);
+  const entries = [['Sr. No.', 'Line', 'Item Number', 'Model', 'Packing Qty', 'No. of Trolleys', 'Qty', 'Total Qty', 'Location', 'Description']];
+  const merges = [];
+  const at = {};
+  for (const g of groups) {
+    const from = entries.length + 1;
+    const to = from + g.list.length - 1;
+    const sum = g.list.reduce((a, r) => a + n(r.pack) * n(r.trolleys), 0);
+    g.list.forEach((r, i) => {
+      const y = from + i;
+      const first = (v) => (i === 0 ? v : null);
+      entries.push([first(g.sr), first(byCode[g.code].line), first(g.code), first(byCode[g.code].model), n(r.pack), n(r.trolleys),
+        { f: `E${y}*F${y}`, v: n(r.pack) * n(r.trolleys) }, first({ f: `SUM(G${from}:G${to})`, v: sum }), r.location, r.desc]);
+    });
+    if (to > from) merges.push(...['A', 'B', 'C', 'D', 'H'].map((c) => `${c}${from}:${c}${to}`));
+    at[g.code] = { from, to, sum, trolleys: g.list.reduce((a, r) => a + n(r.trolleys), 0) };
+  }
   const summary = [['Line', 'Item Number', 'Model', 'Total Trolleys', 'Total Qty', 'Plan Opening Stock', 'Plan Day Requirement'],
-    ...parts.map((p, i) => {
-      const mine = used.filter((r) => r.code === p.code);
-      const sum = (c, v) => ({ f: `SUMIF(Entries!$C$2:$C$${end},B${i + 2},Entries!$${c}$2:$${c}$${end})`, v });
-      return [p.line, p.code, p.model, sum('F', mine.reduce((a, r) => a + n(r.trolleys), 0)),
-        sum('G', mine.reduce((a, r) => a + n(r.pack) * n(r.trolleys), 0)), p.open, p.req];
+    ...parts.map((p) => {
+      const g = at[p.code];
+      return [p.line, p.code, p.model,
+        g ? { f: `SUM(Entries!F${g.from}:F${g.to})`, v: g.trolleys } : 0,
+        g ? { f: `Entries!H${g.from}`, v: g.sum } : 0, p.open, p.req];
     })];
   const z = new JSZip();
   const x = '<?xml version="1.0" encoding="UTF-8"?>';
@@ -38,8 +53,8 @@ export function buildXlsx(parts, rows, type = 'blob') {
   z.file('_rels/.rels', `${x}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${rel}/officeDocument" Target="xl/workbook.xml"/></Relationships>`);
   z.file('xl/workbook.xml', `${x}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="${rel}"><sheets><sheet name="Entries" sheetId="1" r:id="rId1"/><sheet name="Part Summary" sheetId="2" r:id="rId2"/></sheets><calcPr fullCalcOnLoad="1"/></workbook>`);
   z.file('xl/_rels/workbook.xml.rels', `${x}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${rel}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${rel}/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="${rel}/styles" Target="styles.xml"/></Relationships>`);
-  z.file('xl/styles.xml', `${x}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf/><xf fontId="1" applyFont="1"/></cellXfs></styleSheet>`);
-  z.file('xl/worksheets/sheet1.xml', sheet(entries, [9, 8, 24, 22, 12, 16, 11, 18, 30]));
+  z.file('xl/styles.xml', `${x}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="3"><xf/><xf fontId="1" applyFont="1"/><xf applyAlignment="1"><alignment vertical="center"/></xf></cellXfs></styleSheet>`);
+  z.file('xl/worksheets/sheet1.xml', sheet(entries, [9, 8, 24, 22, 12, 16, 9, 11, 18, 30], merges));
   z.file('xl/worksheets/sheet2.xml', sheet(summary, [8, 20, 22, 15, 11, 19, 21]));
   return z.generateAsync({ type, mimeType: `${ct}.sheet`, compression: 'DEFLATE' });
 }
