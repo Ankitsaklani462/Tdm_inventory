@@ -7,7 +7,7 @@ const KEY = 'jbm-tdm-inventory-v1';
 const byCode = Object.fromEntries(PARTS.map((p) => [p.code, p]));
 const num = (v) => Number(v) || 0;
 const total = (rows) => rows.reduce((a, r) => a + num(r.pack) * num(r.trolleys), 0);
-const newRow = (code) => ({ sr: '', id: Date.now() + '-' + Math.random().toString(36).slice(2), code, pack: '', trolleys: '', location: '', desc: '' });
+const newRow = (code) => ({ sr: '', id: Date.now() + '-' + Math.random().toString(36).slice(2), code, pack: '', trolleys: '', location: '' });
 const clean = (list) => (Array.isArray(list) ? list : []).filter((r) => r && byCode[r.code])
   .map((r) => ({ ...newRow(r.code), ...r }));
 const nextSr = (rows) => String(rows.reduce((m, r) => Math.max(m, num(r.sr)), 0) + 1);
@@ -30,7 +30,7 @@ function download(blob, name) {
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
 
-const has = (r) => num(r.pack) || num(r.trolleys) || r.location || r.desc;
+const has = (r) => num(r.pack) || num(r.trolleys) || r.location;
 const trolleyCount = (rows) => rows.reduce((a, r) => a + num(r.trolleys), 0);
 const fmt = (n) => n.toLocaleString('en-IN');
 const LINES = ['All', '630T', '1000T'];
@@ -140,7 +140,6 @@ function App() {
                   {number(r, 'pack', 'Packing qty')}
                   {number(r, 'trolleys', 'No. of trolleys')}
                   {text(r, 'location', 'Location', 'e.g. Rack A-1')}
-                  {text(r, 'desc', 'Description', 'Optional note')}
                 </div>
               </div>
             ))}
