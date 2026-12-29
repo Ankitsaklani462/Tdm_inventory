@@ -4,7 +4,6 @@ import { PARTS } from './parts.js';
 import { buildXlsx } from './xlsx.js';
 
 const KEY = 'jbm-tdm-inventory-v1';
-const LOGO = 'jbm-tdm-logo';
 const byCode = Object.fromEntries(PARTS.map((p) => [p.code, p]));
 const num = (v) => Number(v) || 0;
 const total = (rows) => rows.reduce((a, r) => a + num(r.pack) * num(r.trolleys), 0);
@@ -46,7 +45,6 @@ function PartPicker({ value, onPick }) {
 function App() {
   const [rows, setRows] = useState(load);
   const [code, setCode] = useState('');
-  const [logo, setLogo] = useState(() => read(LOGO));
   const [msg, setMsg] = useState('');
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -72,13 +70,6 @@ function App() {
       setRows(data); setCode(''); setMsg(`${data.length} rows restore ho gayi`);
     } catch { setMsg('Yeh sahi backup file nahi hai'); }
   };
-  const setLogoFile = (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    const fr = new FileReader();
-    fr.onload = () => { setLogo(fr.result); try { localStorage.setItem(LOGO, fr.result); } catch { setMsg('Logo file badi hai, save nahi hui'); } };
-    fr.readAsDataURL(file);
-  };
   const field = (r, k, label, props) => (
     <label className={k === 'desc' ? 'wide' : ''}>{label}
       <input value={r[k]} onChange={(e) => edit(r.id, k, props?.inputMode ? e.target.value.replace(/\D/g, '') : e.target.value)} {...props} />
@@ -88,10 +79,6 @@ function App() {
   return (
     <>
       <header>
-        <label className="logo" title="Logo badalne ke liye tap karein">
-          {logo ? <img src={logo} alt="JBM logo" /> : <b>JBM</b>}
-          <input type="file" accept="image/*" onChange={setLogoFile} hidden />
-        </label>
         <h1>630T &amp; 1000T TDM Inventory</h1>
       </header>
       <main>
