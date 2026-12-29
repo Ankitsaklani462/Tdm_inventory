@@ -7,11 +7,17 @@ const KEY = 'jbm-tdm-inventory-v1';
 const byCode = Object.fromEntries(PARTS.map((p) => [p.code, p]));
 const num = (v) => Number(v) || 0;
 const total = (rows) => rows.reduce((a, r) => a + num(r.pack) * num(r.trolleys), 0);
-const newRow = (code) => ({ id: Date.now() + '-' + Math.random().toString(36).slice(2), code, pack: '', trolleys: '', location: '', desc: '' });
+const newRow = (code) => ({ sr: '', id: Date.now() + '-' + Math.random().toString(36).slice(2), code, pack: '', trolleys: '', location: '', desc: '' });
 const clean = (list) => (Array.isArray(list) ? list : []).filter((r) => r && byCode[r.code])
   .map((r) => ({ ...newRow(r.code), ...r }));
+const nextSr = (rows) => String(rows.reduce((m, r) => Math.max(m, num(r.sr)), 0) + 1);
+// Give a serial number to filled entries that do not have one yet.
+const numbered = (rows) => rows.reduce((out, r, i) => {
+  out[i] = !r.sr && has(r) ? { ...r, sr: nextSr(out) } : r;
+  return out;
+}, [...rows]);
 const read = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
-const load = () => { try { return clean(JSON.parse(read(KEY))); } catch { return []; } };
+const load = () => { try { return numbered(clean(JSON.parse(read(KEY)))); } catch { return []; } };
 const today = () => new Date().toLocaleDateString('en-CA');
 function download(blob, name) {
   const a = document.createElement('a');
@@ -71,7 +77,11 @@ function App() {
   const part = byCode[code];
   const mine = rows.filter((r) => r.code === code);
   const pick = (c) => { setCode(c); setPicking(false); setRows((all) => all.some((r) => r.code === c) ? all : [...all, newRow(c)]); window.scrollTo({ top: 0 }); };
-  const edit = (id, k, v) => setRows((all) => all.map((r) => r.id === id ? { ...r, [k]: v } : r));
+  const edit = (id, k, v) => setRows((all) => all.map((r) => {
+    if (r.id !== id) return r;
+    const changed = { ...r, [k]: v };
+    return k !== 'sr' && !changed.sr && has(changed) ? { ...changed, sr: nextSr(all) } : changed;
+  }));
   const remove = (id) => {
     if (!confirm('Delete this entry?')) return;
     setRows((all) => all.filter((r) => r.id !== id));
@@ -86,7 +96,7 @@ function App() {
     const file = e.target.files[0]; e.target.value = '';
     if (!file) return;
     try {
-      const data = clean(JSON.parse(await file.text()));
+      const data = numbered(clean(JSON.parse(await file.text())));
       if (!data.length) throw new Error();
       if (rows.length && !confirm('Replace current data with this backup?')) return;
       setRows(data); setCode(''); setMsg('Backup restored');
@@ -123,6 +133,8 @@ function App() {
               <div className="row" key={r.id}>
                 <div className="rowhead"><b>Entry {i + 1}</b><span>{fmt(num(r.pack))} × {fmt(num(r.trolleys))} = <strong>{fmt(num(r.pack) * num(r.trolleys))}</strong></span><button className="icon danger" onClick={() => remove(r.id)} aria-label="Delete entry">✕</button></div>
                 <div className="grid">
+                  <label className="wide">Serial no.<input inputMode="numeric" value={r.sr} placeholder="Auto" onChange={(e) => edit(r.id, 'sr', e.target.value.replace(/\D/g, ''))} />
+                    {r.sr && rows.some((o) => o.id !== r.id && has(o) && num(o.sr) === num(r.sr)) && <small className="dup">This serial no. is already used</small>}</label>
                   {number(r, 'pack', 'Packing qty')}
                   {number(r, 'trolleys', 'No. of trolleys')}
                   {text(r, 'location', 'Location', 'e.g. Rack A-1')}
