@@ -15,10 +15,10 @@ function sheet(rows, widths) {
 export function buildXlsx(parts, rows, type = 'blob') {
   const n = (v) => Number(v) || 0;
   const byCode = Object.fromEntries(parts.map((p) => [p.code, p]));
-  const used = rows.filter((r) => n(r.pack) || n(r.trolleys) || r.location || r.trolley || r.desc);
-  const entries = [['Line', 'Item Number', 'Model', 'Packing Qty', 'No. of Trolleys', 'Total Qty', 'Location', 'Trolley', 'Description'],
+  const used = rows.filter((r) => n(r.pack) || n(r.trolleys) || r.location || r.desc);
+  const entries = [['Line', 'Item Number', 'Model', 'Packing Qty', 'No. of Trolleys', 'Total Qty', 'Location', 'Description'],
     ...used.map((r, i) => [byCode[r.code].line, r.code, byCode[r.code].model, n(r.pack), n(r.trolleys),
-      { f: `D${i + 2}*E${i + 2}`, v: n(r.pack) * n(r.trolleys) }, r.location, r.trolley, r.desc])];
+      { f: `D${i + 2}*E${i + 2}`, v: n(r.pack) * n(r.trolleys) }, r.location, r.desc])];
   const end = Math.max(used.length + 1, 2);
   const summary = [['Line', 'Item Number', 'Model', 'Total Trolleys', 'Total Qty', 'Plan Opening Stock', 'Plan Day Requirement'],
     ...parts.map((p, i) => {
@@ -36,7 +36,7 @@ export function buildXlsx(parts, rows, type = 'blob') {
   z.file('xl/workbook.xml', `${x}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="${rel}"><sheets><sheet name="Entries" sheetId="1" r:id="rId1"/><sheet name="Part Summary" sheetId="2" r:id="rId2"/></sheets><calcPr fullCalcOnLoad="1"/></workbook>`);
   z.file('xl/_rels/workbook.xml.rels', `${x}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${rel}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${rel}/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="${rel}/styles" Target="styles.xml"/></Relationships>`);
   z.file('xl/styles.xml', `${x}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf/><xf fontId="1" applyFont="1"/></cellXfs></styleSheet>`);
-  z.file('xl/worksheets/sheet1.xml', sheet(entries, [8, 20, 22, 12, 16, 11, 18, 14, 30]));
+  z.file('xl/worksheets/sheet1.xml', sheet(entries, [8, 20, 22, 12, 16, 11, 18, 30]));
   z.file('xl/worksheets/sheet2.xml', sheet(summary, [8, 20, 22, 15, 11, 19, 21]));
   return z.generateAsync({ type, mimeType: `${ct}.sheet`, compression: 'DEFLATE' });
 }
